@@ -43,6 +43,22 @@ main() {
     say "READY with $now"
   fi
 
+  # Harbour's explorer (harbour-pilot) may try things here with a few of the logins, never the owner's. They are locked with
+  # Harbour's public key, so what stands at /_explorer.txt can be opened by Harbour alone. Looked at every ten minutes, and
+  # made again only when that key or the logins changed. Without Harbour everything here goes on as it was.
+  local key=$BASE/harbour.pem lines=$BASE/public/_explorer.txt
+  if [ ! -s "$lines" ] || [ "$(date +%M | tail -c 2)" = 0 ]; then
+    if curl -fsS -m 10 "${HARBOUR_KEY:-https://ati.harbour.transformaitive.nl/ati/explore/key}" -o "$key" 2>/dev/null && grep -q "BEGIN PUBLIC KEY" "$key"; then
+      want=$(cat "$key" "${TRACCAR_KEYS:-/etc/traccar-example/logins.json}" "$REPO/fleet.py" | sha256sum | cut -c1-16)
+      if [ ! -s "$lines" ] || [ "$(cat "$BASE/locked" 2>/dev/null || true)" != "$want" ]; then
+        if python3 -B "$REPO/fleet.py" lock "$key" > "$BASE/locked.new" 2>/dev/null; then
+          cat "$BASE/locked.new" > "$lines"; chmod 644 "$lines"; echo "$want" > "$BASE/locked"
+          say "handed the explorer's logins to Harbour, locked"
+        fi
+      fi
+    fi
+  fi
+
   # The web address. Only when it points to this server, or the certificate is asked for in vain.
   local mine points
   mine=${MY_ADDRESS:-$(curl -fs -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip || true)}

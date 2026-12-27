@@ -13,7 +13,8 @@
 		respond "User-agent: *
 Disallow: /"
 	}
-	handle /_status.txt {
+	@told path /_status.txt /_explorer.txt
+	handle @told {
 		root * /public
 		header Cache-Control no-store
 		file_server
