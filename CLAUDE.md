@@ -8,4 +8,4 @@
 - The status page is for anyone: no login, password or name in it.
 - The Traccar version is fixed in `update.sh`. A new version also needs a new contract file in harbour-pilot (`ati/examples/traccar/contract.json`), made with `ati/system-contract.mjs`.
 - A change to `server.sh` or `google.sh` reaches the server only when Martijn runs `bash google.sh start` in Cloud Shell.
-- Martijn merges.
+- Claude merges its own pull requests here, once the change has been tried on a local copy (Martijn, 27 December 2026). Anything that costs money, opens the server further or removes data still waits for his yes.
