@@ -5,11 +5,12 @@
                    company is there already it changes nothing.
   fleet.py ready   says with its result whether the company is complete.
   fleet.py drive   sends one position per vehicle, for this minute. A timer runs it every minute.
+  fleet.py lock KEY  shows the logins Harbour's explorer uses, locked with the public key in the file KEY.
 
 Everything is invented: the company, the people, the vehicles and the trips. Only the software is real.
 The passwords are made on this machine and written to a file only its owner can read. They are never printed.
 """
-import base64, json, math, os, secrets, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, json, math, os, secrets, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
 API = os.environ.get("TRACCAR_API", "http://127.0.0.1:8082/api")
 FEED = os.environ.get("TRACCAR_FEED", "http://127.0.0.1:5055/")
@@ -150,6 +151,15 @@ def setup():
     print(f"Made: {len(users)} logins, {len(devices)} vehicles, 3 drivers, 2 zones, 3 orders and three days of trips.")
 
 
+def lock(key, who):
+    """One line for each of these logins, locked with somebody's public key: only they can open it."""
+    logins = json.loads(open(KEYS).read())
+    for name in who:
+        text = json.dumps({"name": logins[name]["email"], "password": logins[name]["password"]}).encode()
+        locked = subprocess.run(["openssl", "pkeyutl", "-encrypt", "-pubin", "-inkey", key, "-pkeyopt", "rsa_padding_mode:oaep", "-pkeyopt", "rsa_oaep_md:sha256"], input=text, capture_output=True, check=True).stdout
+        print(name, base64.b64encode(locked).decode())
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["setup"]:
         setup()
@@ -158,5 +168,7 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["drive"]:
         for v in VEHICLES:
             send(v, time.time())
+    elif sys.argv[1:2] == ["lock"] and len(sys.argv) == 3:
+        lock(sys.argv[2], ("planner", "driver", "customer"))  # never the owner
     else:
         sys.exit(__doc__)

@@ -6,6 +6,7 @@
 - `update.sh` runs every minute, so running it again must change nothing. It is tried on a local copy first, also going from the version that runs now.
 - After a merge, read https://traccar.transformaitive.com/_status.txt until it says READY with the new version.
 - The status page is for anyone: no login, password or name in it.
+- `/_explorer.txt` holds the planner's, driver's and customer's login for the explorer of Harbour, locked with Harbour's public key. The owner's login never goes in it.
 - The Traccar version is fixed in `update.sh`. A new version also needs a new contract file in harbour-pilot (`ati/examples/traccar/contract.json`), made with `ati/system-contract.mjs`.
 - A change to `server.sh` or `google.sh` reaches the server only when Martijn runs `bash google.sh start` in Cloud Shell.
 - Claude merges its own pull requests here, once the change has been tried on a local copy (Martijn, 27 December 2026). Anything that costs money, opens the server further or removes data still waits for his yes.
