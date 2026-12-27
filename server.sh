@@ -1,50 +1,40 @@
 #!/bin/bash
-# Runs on the server on Google, as root, at every start of that server. The first time it installs and fills Traccar;
-# after that it only makes sure that everything runs. Nothing it made before is made again or overwritten.
+# Google runs this as root at every start of the server. It only makes sure that the server has this repository and
+# looks at it every minute. What the server then does is in update.sh, so a change to that needs a merge and nothing else.
 set -euo pipefail
-IMAGE=traccar/traccar:6.18.1-ubuntu
-HOME_=/opt/traccar-example
-from_google() { curl -fsS -H "Metadata-Flavor: Google" "http://metadata.google.internal/computeMetadata/v1/instance/attributes/$1"; }
+export HOME=/root
+BASE=/opt/traccar-example
+REPO=https://github.com/MartijnOost/traccar-example
 
-mkdir -p "$HOME_/data"
-from_google fleet > "$HOME_/fleet.py.new" && mv "$HOME_/fleet.py.new" "$HOME_/fleet.py"
-from_google config > "$HOME_/traccar.xml.new" && mv "$HOME_/traccar.xml.new" "$HOME_/traccar.xml"
-
-if ! command -v docker >/dev/null; then
+if ! command -v docker >/dev/null || ! command -v git >/dev/null; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -q
-  apt-get install -yq docker.io
+  apt-get install -yq docker.io git
 fi
+mkdir -p "$BASE"
+[ -d "$BASE/repo/.git" ] || git clone -q --depth 1 "$REPO" "$BASE/repo"
 
-# Port 8082 is the screen and the API; Google's firewall lets in only its own sign-in tunnel. Port 5055, where vehicles
-# report, is open on this machine only.
-if ! docker inspect traccar >/dev/null 2>&1; then
-  docker run -d --name traccar --restart always --memory 1400m \
-    --log-opt max-size=10m --log-opt max-file=2 \
-    -v "$HOME_/data:/opt/traccar/data" -v "$HOME_/traccar.xml:/opt/traccar/conf/traccar.xml:ro" \
-    -p 8082:8082 -p 127.0.0.1:5055:5055 \
-    "$IMAGE" -Xmx700m -jar tracker-server.jar conf/traccar.xml
-fi
-docker start traccar >/dev/null
-for _ in $(seq 120); do curl -fs http://127.0.0.1:8082/api/server >/dev/null && break; sleep 1; done
-
-python3 "$HOME_/fleet.py" setup
-
-cat > /etc/systemd/system/traccar-drive.service <<UNIT
+cat > /etc/systemd/system/traccar-update.service <<UNIT
 [Unit]
-Description=Drives the made-up vehicles of the Traccar example
+Description=Keeps the Traccar example as its repository says
+After=docker.service network-online.target
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 $HOME_/fleet.py drive
+TimeoutStartSec=30min
+ExecStart=/bin/bash $BASE/repo/update.sh
 UNIT
-cat > /etc/systemd/system/traccar-drive.timer <<UNIT
+cat > /etc/systemd/system/traccar-update.timer <<UNIT
 [Unit]
 Description=Every minute
 [Timer]
+OnBootSec=30
 OnCalendar=minutely
 [Install]
 WantedBy=timers.target
 UNIT
+# The first version drove the vehicles with a timer of its own. That is part of update.sh now.
+systemctl disable --now traccar-drive.timer 2>/dev/null || true
+rm -f /etc/systemd/system/traccar-drive.*
 systemctl daemon-reload
-systemctl enable --now traccar-drive.timer
-echo "Traccar example is ready."
+systemctl enable --now traccar-update.timer
+systemctl start traccar-update.service

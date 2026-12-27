@@ -3,6 +3,7 @@
 
   fleet.py setup   makes the logins, vehicles, drivers, orders, zones and three days of history. Runs once: when the
                    company is there already it changes nothing.
+  fleet.py ready   says with its result whether the company is complete.
   fleet.py drive   sends one position per vehicle, for this minute. A timer runs it every minute.
 
 Everything is invented: the company, the people, the vehicles and the trips. Only the software is real.
@@ -89,15 +90,19 @@ def setup():
         call("POST", "/users", {"name": LOGINS["owner"][0], **logins["owner"]})
     owner = logins["owner"]
     me = lambda method, path, body=None: call(method, path, body, owner)
+    # What anyone sees, before and after signing in, says that this is an example.
     server = me("GET", "/server")
+    marked = {**server, "registration": False, "latitude": 51.0, "longitude": 4.0, "zoom": 8,
+              "announcement": "Example only: a made-up company with made-up vehicles, on real software (Traccar).",
+              "attributes": {**server["attributes"], "title": COMPANY, "description": "An example: a made-up company on real software (Traccar)."}}
+    if marked != server:
+        me("PUT", "/server", marked)
     if server["attributes"].get("exampleReady"):
         return print("The made-up company is there already. Nothing was changed.")
     # An earlier try stopped halfway: take away what it made and start again. The finished mark is set at the very end.
     for kind in ("devices", "groups", "drivers", "geofences", "orders", "maintenance"):
         for x in me("GET", f"/{kind}?all=true"):
             me("DELETE", f"/{kind}/{x['id']}")
-    me("PUT", "/server", {**server, "registration": False, "latitude": 51.0, "longitude": 4.0, "zoom": 8,
-                          "announcement": "Example only: a made-up company with made-up vehicles, on real software (Traccar)."})
     have = {u["email"]: u for u in me("GET", "/users")}
     users = {who: have.get(logins[who]["email"]) or me("POST", "/users", {"name": name, **logins[who], **rights}) for who, (name, rights) in LOGINS.items()}
     link = lambda **pair: me("POST", "/permissions", pair)
@@ -133,13 +138,13 @@ def setup():
                 send(vehicle, at)
         send(vehicle, now)
     # Traccar works through the positions after it has taken them in. Wait until it is done, so the reports are right.
-    for _ in range(300):
+    for _ in range(1200):
         done = [p for p in me("GET", "/positions") if p["attributes"].get("motion") is not None and p["fixTime"][:16] >= time.strftime("%Y-%m-%dT%H:%M", time.gmtime(now))]
         if len(done) == len(VEHICLES):
             break
         time.sleep(1)
     else:
-        sys.exit("Traccar did not finish the three days of trips in five minutes. Run this again.")
+        sys.exit("Traccar did not finish the three days of trips in twenty minutes. Run this again.")
     server = me("GET", "/server")
     me("PUT", "/server", {**server, "attributes": {**server["attributes"], "exampleReady": True}})
     print(f"Made: {len(users)} logins, {len(devices)} vehicles, 3 drivers, 2 zones, 3 orders and three days of trips.")
@@ -148,6 +153,8 @@ def setup():
 if __name__ == "__main__":
     if sys.argv[1:] == ["setup"]:
         setup()
+    elif sys.argv[1:] == ["ready"]:
+        sys.exit(0 if call("GET", "/server")["attributes"].get("exampleReady") else 1)
     elif sys.argv[1:] == ["drive"]:
         for v in VEHICLES:
             send(v, time.time())
