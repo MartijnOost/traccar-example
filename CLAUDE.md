@@ -2,7 +2,10 @@
 
 - This repository is public: no password, no key, no person's address.
 - Everything about the company is made up and says so. It is never shown as a client.
-- `server.sh` runs at every start of the server, so running it twice must change nothing the second time.
-- The Traccar version is fixed in `server.sh`. A new version also needs a new contract file in harbour-pilot (`ati/examples/traccar/contract.json`), made with `ati/system-contract.mjs`.
-- Nothing changes a running server from here: it keeps the files it was started with.
+- **A merge to `main` is live within a minute:** the server runs `update.sh` from here as root. Read a change with that in mind.
+- `update.sh` runs every minute, so running it again must change nothing. It is tried on a local copy first, also going from the version that runs now.
+- After a merge, read https://traccar.transformaitive.com/_status.txt until it says READY with the new version.
+- The status page is for anyone: no login, password or name in it.
+- The Traccar version is fixed in `update.sh`. A new version also needs a new contract file in harbour-pilot (`ati/examples/traccar/contract.json`), made with `ati/system-contract.mjs`.
+- A change to `server.sh` or `google.sh` reaches the server only when Martijn runs `bash google.sh start` in Cloud Shell.
 - Martijn merges.

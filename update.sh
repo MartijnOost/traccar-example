@@ -1,0 +1,64 @@
+#!/bin/bash
+# Runs on the server every minute. Takes what is new on main, and does something only when that, or the server, asks for it.
+# Whatever happens, https://<address>/_status.txt says what the server did last. No login or password is ever in it.
+main() {
+  set -euo pipefail
+  export HOME=/root
+  BASE=${BASE:-/opt/traccar-example}
+  REPO=$BASE/repo
+  ADDRESS=${ADDRESS:-traccar.transformaitive.com}
+  TRACCAR=traccar/traccar:6.18.1-ubuntu
+  CADDY=caddy:2.10-alpine
+  exec 9>"$BASE/lock"; flock -n 9 || exit 0
+  mkdir -p "$BASE/data" "$BASE/public" "$BASE/caddy"
+  STATUS=$BASE/public/_status.txt
+  say() { echo "$(date -u +'%d %b %H:%M:%S') $*" | tee -a "$STATUS"; tail -n 40 "$STATUS" > "$STATUS.new"; cat "$STATUS.new" > "$STATUS"; }
+  trap 'say "STOPPED at line $LINENO of update.sh. It tries again in a minute."' ERR
+
+  # A minute without GitHub is no reason to stop: the server goes on with what it has.
+  if [ -z "${NO_FETCH:-}" ] && git -C "$REPO" fetch -q --depth 1 origin main 2>/dev/null; then git -C "$REPO" reset -q --hard FETCH_HEAD; fi
+  local now; now=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo none)
+
+  # Traccar. It is made again only when its version, its settings or the way it is started changed; its data stays.
+  local want; want=$(cat "$REPO/traccar.xml" <(echo "$TRACCAR v2") | sha256sum | cut -c1-16)
+  if [ "$(docker inspect -f '{{index .Config.Labels "want"}}' traccar 2>/dev/null || true)" != "$want" ]; then
+    say "starting Traccar for $now"
+    docker pull -q "$TRACCAR" >/dev/null
+    docker stop -t 60 traccar >/dev/null 2>&1 || true
+    docker rm traccar >/dev/null 2>&1 || true
+    docker run -d --name traccar --label "want=$want" --restart always --memory 1400m \
+      --log-opt max-size=10m --log-opt max-file=2 \
+      -v "$BASE/data:/opt/traccar/data" -v "$REPO/traccar.xml:/opt/traccar/conf/traccar.xml:ro" \
+      -p 8082:8082 -p 127.0.0.1:5055:5055 \
+      "$TRACCAR" -Xmx700m -jar tracker-server.jar conf/traccar.xml >/dev/null
+    rm -f "$BASE/done"
+  fi
+
+  # The made-up company: once per version of this repository, and it changes nothing when the company is there.
+  if [ "$(cat "$BASE/done" 2>/dev/null || true)" != "$now" ]; then
+    for _ in $(seq 120); do curl -fs http://127.0.0.1:8082/api/server >/dev/null && break; sleep 1; done
+    say "$(python3 "$REPO/fleet.py" setup 2>&1 | tail -1)"
+    python3 "$REPO/fleet.py" ready
+    echo "$now" > "$BASE/done"
+    say "READY with $now"
+  fi
+
+  # The web address. Only when it points to this server, or the certificate is asked for in vain.
+  local mine points
+  mine=${MY_ADDRESS:-$(curl -fs -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip || true)}
+  points=$(getent ahostsv4 "$ADDRESS" | awk 'NR==1{print $1}' || true)
+  if [ -n "$mine" ] && [ "$points" = "$mine" ]; then
+    want=$(cat "$REPO/Caddyfile" <(echo "$CADDY $ADDRESS v1") | sha256sum | cut -c1-16)
+    if [ "$(docker inspect -f '{{index .Config.Labels "want"}}' caddy 2>/dev/null || true)" != "$want" ]; then
+      say "opening https://$ADDRESS"
+      docker pull -q "$CADDY" >/dev/null
+      docker rm -f caddy >/dev/null 2>&1 || true
+      docker run -d --name caddy --label "want=$want" --restart always --network host --memory 200m \
+        --log-opt max-size=10m --log-opt max-file=2 -e ADDRESS="$ADDRESS" \
+        -v "$REPO/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$BASE/caddy:/data" -v "$BASE/public:/public:ro" "$CADDY" >/dev/null
+    fi
+  fi
+
+  python3 "$REPO/fleet.py" drive
+}
+main "$@"; exit

@@ -1,0 +1,24 @@
+{
+	admin off
+}
+
+{$ADDRESS} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	handle /robots.txt {
+		respond "User-agent: *
+Disallow: /"
+	}
+	handle /_status.txt {
+		root * /public
+		header Cache-Control no-store
+		file_server
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8082
+	}
+}

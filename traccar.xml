@@ -8,4 +8,6 @@
     <entry key='database.password'></entry>
     <!-- Do not send positions to an outside service to look up street names. -->
     <entry key='geocoder.enable'>false</entry>
+    <!-- The address in links that people share. -->
+    <entry key='web.url'>https://traccar.transformaitive.com</entry>
 </properties>

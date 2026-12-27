@@ -4,6 +4,10 @@ A made-up courier company on real software. The software is [Traccar](https://ww
 
 It plays the part of "the client's system" next to Harbour: a second, entirely different system for the agents of [harbour-pilot](https://github.com/MartijnOost/harbour-pilot) to explore. Traccar's own code is not in here; the official version is used as it is.
 
+## Where it runs
+
+https://traccar.transformaitive.com, with Traccar's own sign-in in front. What the server did last: https://traccar.transformaitive.com/_status.txt
+
 ## Start it on Google Cloud
 
 In [Cloud Shell](https://shell.cloud.google.com), with your project chosen:
@@ -12,14 +16,17 @@ In [Cloud Shell](https://shell.cloud.google.com), with your project chosen:
 git clone --depth 1 https://github.com/MartijnOost/traccar-example && cd traccar-example && bash google.sh start
 ```
 
-Then `bash google.sh ready`, `logins`, `open`, and `remove` to take everything away.
+Then point the web address to the address it prints. `bash google.sh` without a word after it lists the rest, also how to take everything away.
 
 | File | What |
 |---|---|
 | `google.sh` | Makes, opens and removes one small server in Belgium |
-| `server.sh` | Runs on that server at every start. Installs once, then only checks |
-| `fleet.py` | Makes the company once, and drives its vehicles every minute |
+| `server.sh` | Google runs it at every start of the server. It sets up the minute-by-minute look at this repository |
+| `update.sh` | What the server does every minute: takes what is new here, keeps Traccar and the web address running, drives the vehicles |
+| `fleet.py` | Makes the company once, and drives its vehicles |
 | `traccar.xml` | Traccar's settings. No position is sent to an outside service for street names |
+| `Caddyfile` | The secure web address |
 
-- The server has no open door to the internet. Only somebody signed in to the Google project gets to it.
-- The logins are made on the server and are never in this repository.
+- From the internet only the web address is open. The machine itself is reached only by somebody signed in to the Google project.
+- The logins are made on the server and are never in this repository. Nobody can sign up.
+- A link to a vehicle that somebody shares in Traccar works without a sign-in. That is how Traccar is made, and one of the things to find out about it.
