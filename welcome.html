@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Choose your password: courier company</title>
+<style>
+:root{--paper:#f3f4f1;--surface:#fff;--ink:#121518;--muted:#555d63;--line:#d8dcd6;--accent:#0b6e4f;--on:#fff;--tint:#e4efe9;--no:#9c2f1f;--nobg:#fbeae6}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#0f1312;--surface:#161c1a;--ink:#e9eeeb;--muted:#9aa6a0;--line:#27302d;--accent:#3fc596;--on:#06140f;--tint:#15261f;--no:#ffb4a5;--nobg:#33180f}}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 "Helvetica Neue",Arial,sans-serif}
+main{max-width:33rem;margin:0 auto;padding:clamp(1.5rem,7vw,4.5rem) 1.2rem}
+.brand{font-weight:800;margin:0 0 1.6rem}.brand span{color:var(--accent)}
+h1{font-size:clamp(1.7rem,6vw,2.3rem);line-height:1.12;letter-spacing:-.02em;margin:0 0 .7rem}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:1.3rem;margin:1.4rem 0}
+label{display:block;font-weight:650;margin:0 0 .35rem}.mail{margin:0 0 1.1rem;overflow-wrap:anywhere}
+input{width:100%;font:inherit;padding:.7rem .8rem;border:1.5px solid var(--muted);border-radius:4px;background:var(--surface);color:var(--ink)}
+.show{display:flex;gap:.5rem;align-items:center;font-weight:400;margin:.6rem 0 1.1rem}.show input{width:1.1rem;height:1.1rem}
+.btn{display:inline-block;border:0;cursor:pointer;font:inherit;font-weight:650;background:var(--accent);color:var(--on);padding:.75rem 1.2rem;border-radius:4px;text-decoration:none}
+.btn[disabled]{opacity:.6;cursor:default}:focus-visible{outline:3px solid #e3a21a;outline-offset:2px}
+.hint,.small{color:var(--muted);font-size:.95rem}.hint{margin:.35rem 0 0}
+.said{border-radius:6px;padding:.8rem 1rem;margin:1rem 0 0;background:var(--tint)}.said.no{background:var(--nobg);color:var(--no)}
+a{color:var(--accent)}a.btn{color:var(--on)}[hidden]{display:none!important}
+</style></head><body><main>
+<p class="brand">transform<span>AI</span>tive</p>
+<h1 id="title">Choose your password</h1>
+<p id="lead">For the sandbox of our courier company. Everything in it is made up. The software is real: Traccar.</p>
+<noscript><p class="said no">This page needs JavaScript.</p></noscript>
+<form class="card" id="form" hidden novalidate>
+  <label for="mail">Your email address</label>
+  <input id="mail" type="email" name="username" autocomplete="username" readonly style="margin:0 0 1.1rem">
+  <label for="password">Your new password</label>
+  <input id="password" type="password" name="password" autocomplete="new-password" aria-describedby="hint" maxlength="50">
+  <p class="hint" id="hint">At least 10 characters: letters, digits and signs, no spaces. Don't use one you have elsewhere.</p>
+  <label class="show"><input type="checkbox" id="show"> Show the password</label>
+  <button class="btn" id="go">Save my password</button>
+</form>
+<p class="said" id="said" role="status" aria-live="polite">Looking at your link…</p>
+<p id="next" hidden><a class="btn" id="enter" href="/">Go to the sign-in page</a></p>
+<p class="small" id="terms">You can look around, but not change anything. Your account is removed after 30 days. <a href="https://transformaitive.com/privacy#sandbox">What we keep</a>.</p>
+</main><script>
+(function(){
+  var $=function(i){return document.getElementById(i)}, code=location.hash.slice(1), again='https://transformaitive.com/sandbox-deliveries#login';
+  function say(kind,text,link){ var s=$('said'); s.hidden=false; s.className='said '+kind; s.textContent=text; if(link){ var a=document.createElement('a'); a.href=again; a.textContent=link; s.append(' ',a); } }
+  function post(where,what){ return fetch('/welcome/'+where,{method:'POST',headers:{'content-type':'application/json'},credentials:'omit',body:JSON.stringify(what)}); }
+  function dead(){ $('form').hidden=true; $('terms').hidden=true; $('title').textContent='This link no longer works'; $('lead').hidden=true; say('no','A link works once, and for one day.','Ask for a new one.'); }
+  function trouble(){ say('no','That did not work: the server did not answer as it should. Nothing was changed. Try again in a few minutes.'); }
+  post('link',{code:code}).then(function(r){
+    if(r.status===410||r.status===400) return dead();
+    if(r.status!==200) throw 0;
+    return r.json().then(function(d){ $('mail').value=d.mail; $('form').hidden=false; $('said').hidden=true; $('password').focus(); });
+  }).catch(trouble);
+  window.addEventListener('hashchange',function(){ location.reload(); });
+  $('show').addEventListener('change',function(){ $('password').type=this.checked?'text':'password'; });
+  $('form').addEventListener('submit',function(e){
+    e.preventDefault(); var b=$('go'), p=$('password').value; if(b.disabled) return;
+    if(p.length<10){ say('no','Nothing was saved: choose at least 10 characters.'); $('password').focus(); return; }
+    b.disabled=true; b.textContent='Saving…'; say('busy','Making your account…');
+    post('password',{code:code,password:p}).then(function(r){
+      if(r.status===410) return dead();
+      if(r.status===422) return r.json().then(function(d){ say('no','Nothing was saved. '+d.why); $('password').focus(); });
+      if(r.status!==200) throw 0;
+      return r.json().then(function(d){
+        $('form').hidden=true; $('password').value=''; $('title').textContent='Your password is saved'; $('lead').hidden=true; $('next').hidden=false; $('enter').focus();
+        history.replaceState(null,'',location.pathname); say('ok','Sign in with '+d.mail+' and the password you just chose. Then choose a vehicle on the map to see where it is and where it has been.');
+      });
+    }).catch(trouble).then(function(){ b.disabled=false; b.textContent='Save my password'; });
+  });
+})();
+</script></body></html>

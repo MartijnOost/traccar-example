@@ -9,6 +9,7 @@ main() {
   ADDRESS=${ADDRESS:-traccar.transformaitive.com}
   TRACCAR=traccar/traccar:6.18.1-ubuntu
   CADDY=caddy:2.10-alpine
+  PYTHON=python:3.13-alpine
   exec 9>"$BASE/lock"; flock -n 9 || exit 0
   mkdir -p "$BASE/data" "$BASE/public" "$BASE/caddy"
   STATUS=$BASE/public/_status.txt
@@ -63,6 +64,20 @@ main() {
           say "handed the explorer's logins to Harbour, locked"
         fi
       fi
+    fi
+  fi
+
+  # The page where a visitor chooses a password. Made again when its code changed.
+  if [ -s "$BASE/visitor" ]; then
+    want=$(cat "$REPO/door.py" "$REPO/welcome.html" "$REPO/fleet.py" <(echo "$PYTHON ${MAIL_SERVICE:-} v1") | sha256sum | cut -c1-16)
+    if [ "$(docker inspect -f '{{index .Config.Labels "want"}}' door 2>/dev/null || true)" != "$want" ]; then
+      docker pull -q "$PYTHON" >/dev/null
+      docker rm -f door >/dev/null 2>&1 || true
+      mkdir -p "$BASE/door"; chmod 700 "$BASE/door"
+      docker run -d --name door --label "want=$want" --restart always --network host --init --memory 100m --read-only --cap-drop ALL \
+        --log-opt max-size=1m --log-opt max-file=2 -e SANDBOX=deliveries -e SOFTWARE=fleet -e MAIL_SERVICE="${MAIL_SERVICE:-}" -e TRACCAR_KEYS=/keys/logins.json \
+        -v "$REPO:/app:ro" -v "$(dirname "${TRACCAR_KEYS:-/etc/traccar-example/logins.json}"):/keys:ro" -v "$BASE/door:/state" "$PYTHON" python3 -B /app/door.py >/dev/null
+      say "opened the page where a visitor chooses a password"
     fi
   fi
 
