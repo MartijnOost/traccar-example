@@ -1,0 +1,54 @@
+# Does on the server what google.sh can do, so nobody has to type in a Cloud Shell. There is no password or key: Google
+# knows this repository, this branch and this file, and lets it do three things on this one server. "bash google.sh access"
+# set that up.
+# This log is for anyone to read. So nothing here shows a login, and making or removing the server is not in here:
+# that costs money or takes data away, and waits for Martijn's yes.
+name: Server
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: "ready: what did it do last. update: newest server.sh. restart. renew: new login for visitors."
+        type: choice
+        options: [ready, update, restart, renew]
+        default: ready
+  push:
+    branches: [main]
+    paths: [server.sh]
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: server
+jobs:
+  server:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      WHAT: ${{ github.event_name == 'push' && 'update' || inputs.what }}
+      PROJECT: ""
+      NUMBER: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Sign in to Google
+        run: |
+          [ -n "$NUMBER" ] || { echo "Google does not know this job yet: run google.sh access first."; exit 1; }
+          at=//iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/github/providers/traccar-example
+          jq -n --arg at "$at" --arg url "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https:$at" --arg bearer "Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            --arg robot "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/traccar-example-job@$PROJECT.iam.gserviceaccount.com:generateAccessToken" \
+            '{type: "external_account", audience: $at, subject_token_type: "urn:ietf:params:oauth:token-type:jwt", token_url: "https://sts.googleapis.com/v1/token",
+              service_account_impersonation_url: $robot, credential_source: {url: $url, headers: {Authorization: $bearer}, format: {type: "json", subject_token_field_name: "value"}}}' > "$RUNNER_TEMP/google.json"
+          command -v gcloud >/dev/null || { sudo snap install google-cloud-cli --classic; }
+          gcloud auth login --cred-file="$RUNNER_TEMP/google.json" --quiet >/dev/null
+          gcloud config set project "$PROJECT" --quiet
+      - name: Do it
+        run: |
+          case "$WHAT" in ready|update|restart|renew) bash google.sh "$WHAT" ;; *) echo "Not something this job does."; exit 1 ;; esac
+      - name: Is the courier well?
+        run: bash after.sh https://traccar.transformaitive.com "$WHAT"
+      - name: Leave nothing behind
+        if: always()
+        run: rm -f "$RUNNER_TEMP/google.json"
