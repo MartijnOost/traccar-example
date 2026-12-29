@@ -48,7 +48,7 @@ jobs:
         run: |
           case "$WHAT" in ready|update|restart|renew) bash google.sh "$WHAT" ;; *) echo "Not something this job does."; exit 1 ;; esac
       - name: Is the courier well?
-        run: bash after.sh https://traccar.transformaitive.com "$WHAT"
+        run: bash after.sh https://traccar.transformaitive.com "$WHAT" /api/server
       - name: Leave nothing behind
         if: always()
         run: rm -f "$RUNNER_TEMP/google.json"
