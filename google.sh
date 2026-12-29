@@ -98,7 +98,12 @@ access)
   role() { local do=create; ! gcloud iam roles describe "$1" --project="$PROJECT" >/dev/null 2>&1 || do=update; gcloud iam roles $do "$1" --project="$PROJECT" --title="$2" --permissions="$3" --stage=GA --quiet --format=none; }
   role traccar_job_server "The job Server, on its server" compute.instances.get,compute.instances.setMetadata,compute.instances.reset
   role traccar_job_project "The job Server, in the project" compute.projects.get,compute.zoneOperations.get
-  gcloud compute instances add-iam-policy-binding $NAME --zone=$ZONE --member="serviceAccount:$ROBOT" --role="projects/$PROJECT/roles/traccar_job_server" --format=none
+  # Google needs a moment before it knows a new role everywhere.
+  for try in 1 2 3 4 5 6; do
+    gcloud compute instances add-iam-policy-binding $NAME --zone=$ZONE --member="serviceAccount:$ROBOT" --role="projects/$PROJECT/roles/traccar_job_server" --format=none && break
+    [ $try -lt 6 ] || { echo "The rights could not be given. Run this again."; exit 1; }
+    sleep 20
+  done
   gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$ROBOT" --role="projects/$PROJECT/roles/traccar_job_project" --condition=None --format=none
   # The tunnel to this one server. gcloud has no command for that, so it is asked of Google directly.
   ID=$(gcloud compute instances describe $NAME --zone=$ZONE --format='value(id)')

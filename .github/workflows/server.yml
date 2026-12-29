@@ -27,8 +27,8 @@ jobs:
     timeout-minutes: 30
     env:
       WHAT: ${{ github.event_name == 'push' && 'update' || inputs.what }}
-      PROJECT: ""
-      NUMBER: ""
+      PROJECT: traccar-519008
+      NUMBER: "640326207135"
     steps:
       - uses: actions/checkout@v4
         with:
