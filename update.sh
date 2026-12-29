@@ -39,8 +39,14 @@ main() {
     for _ in $(seq 120); do curl -fs http://127.0.0.1:8082/api/server >/dev/null && break; sleep 1; done
     say "$(python3 "$REPO/fleet.py" setup 2>&1 | tail -1)"
     python3 "$REPO/fleet.py" ready
-    echo "$now" > "$BASE/done"
-    say "READY with $now"
+    # The login for visitors. When it can't be made, the rest goes on and the next minute tries again.
+    if python3 "$REPO/fleet.py" visitor > "$BASE/visitor.new" 2>/dev/null; then
+      mv "$BASE/visitor.new" "$BASE/visitor"
+      echo "$now" > "$BASE/done"
+      say "READY with $now"
+    else
+      say "The visitors' login could not be made. It tries again in a minute."
+    fi
   fi
 
   # Harbour's explorer (harbour-pilot) may try things here with a few of the logins, never the owner's. They are locked with
@@ -60,18 +66,24 @@ main() {
   fi
 
   # The web address. Only when it points to this server, or the certificate is asked for in vain.
-  local mine points
+  local mine points visitor; visitor=$(cat "$BASE/visitor" 2>/dev/null || echo 0)
   mine=${MY_ADDRESS:-$(curl -fs -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip || true)}
   points=$(getent ahostsv4 "$ADDRESS" | awk 'NR==1{print $1}' || true)
   if [ -n "$mine" ] && [ "$points" = "$mine" ]; then
-    want=$(cat "$REPO/Caddyfile" <(echo "$CADDY $ADDRESS v1") | sha256sum | cut -c1-16)
+    want=$(cat "$REPO/Caddyfile" <(echo "$CADDY $ADDRESS $visitor v2") | sha256sum | cut -c1-16)
     if [ "$(docker inspect -f '{{index .Config.Labels "want"}}' caddy 2>/dev/null || true)" != "$want" ]; then
       say "opening https://$ADDRESS"
       docker pull -q "$CADDY" >/dev/null
       docker rm -f caddy >/dev/null 2>&1 || true
       docker run -d --name caddy --label "want=$want" --restart always --network host --memory 200m \
-        --log-opt max-size=10m --log-opt max-file=2 -e ADDRESS="$ADDRESS" \
+        --log-opt max-size=10m --log-opt max-file=2 -e ADDRESS="$ADDRESS" -e VISITOR="$visitor" \
         -v "$REPO/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$BASE/caddy:/data" -v "$BASE/public:/public:ro" "$CADDY" >/dev/null
+    fi
+    # Is the visitors' login held to looking? Tried through the web address, once for every new version of anything above.
+    if [ "$visitor" != 0 ] && [ "$(cat "$BASE/checked" 2>/dev/null || true)" != "$now $want" ]; then
+      local told; sleep "${CHECK_AFTER:-8}"
+      told=$(python3 "$REPO/fleet.py" check "$ADDRESS" 2>&1 | tail -1) && echo "$now $want" > "$BASE/checked" || true
+      say "$(cut -c1-200 <<<"$told")"
     fi
   fi
 

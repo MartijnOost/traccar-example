@@ -18,6 +18,14 @@ git clone --depth 1 https://github.com/MartijnOost/traccar-example && cd traccar
 
 Then point the web address to the address it prints. `bash google.sh` without a word after it lists the rest, also how to take everything away.
 
+## Visitors
+
+`visitor@example.com` may only look: one login for all visitors, given to who asks for it. `bash google.sh visitor` shows it, `bash google.sh visitor new` replaces it.
+
+A look-only login in Traccar can still change its own password, which would lock out every other visitor, and share a vehicle with anybody who has the link. So the web address (`Caddyfile`) stops everything from this login that is not reading. After every change here the server tries that itself, and the status page says what came out.
+
+## The files
+
 | File | What |
 |---|---|
 | `google.sh` | Makes, opens and removes one small server in Belgium |
