@@ -5,6 +5,8 @@
 #                              Run it again and nothing is made twice.
 #   bash google.sh ready       says what the server did last
 #   bash google.sh logins      shows the logins in this window only
+#   bash google.sh visitor     shows the login for visitors, who may only look
+#   bash google.sh visitor new   makes a new one; the old one stops at once, also for who is signed in
 #   bash google.sh tunnel      a way in without the web address: then choose Web Preview, port 8080
 #   bash google.sh remove      takes everything away, so nothing costs money any more
 #
@@ -52,6 +54,15 @@ tunnel)
 logins)
   gcloud compute ssh $NAME --zone=$ZONE --tunnel-through-iap --command="sudo cat /etc/traccar-example/logins.json"
   ;;
+visitor)
+  SSH="gcloud compute ssh $NAME --zone=$ZONE --tunnel-through-iap"; AT=/opt/traccar-example
+  if [ "${2:-}" = new ]; then
+    echo "Making a new login. This takes about a minute."
+    $SSH --command="sudo python3 -B $AT/repo/fleet.py renew && sudo rm -f $AT/done && sudo systemctl start traccar-update.service; sudo systemctl start traccar-update.service"
+  fi
+  echo "Send this to who asked for it: https://$WEB"
+  $SSH --command="sudo python3 -c 'import json; v = json.load(open(\"/etc/traccar-example/logins.json\"))[\"visitor\"]; print(\"Email:   \", v[\"email\"]); print(\"Password:\", v[\"password\"])'"
+  ;;
 remove)
   read -rp "This removes the server and everything on it, in project $PROJECT. Type yes: " yes
   [ "$yes" = yes ] || { echo "Nothing was removed."; exit 0; }
@@ -62,5 +73,5 @@ remove)
   if is_there networks describe $NAME; then gcloud compute networks delete $NAME --quiet; fi
   echo "Removed. $WEB still points to the old address: take that away too."
   ;;
-*) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+*) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

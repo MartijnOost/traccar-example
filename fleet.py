@@ -5,6 +5,9 @@
                    company is there already it changes nothing.
   fleet.py ready   says with its result whether the company is complete.
   fleet.py drive   sends one position per vehicle, for this minute. A timer runs it every minute.
+  fleet.py visitor   makes the login for visitors, who may only look, and prints its number. What is right already stays.
+  fleet.py renew     takes the visitors' login away, with everybody who is signed in with it. "visitor" then makes a new one.
+  fleet.py check WEB  tries on https://WEB that a visitor can look and can change nothing.
   fleet.py lock KEY  shows the logins Harbour's explorer uses, locked with the public key in the file KEY.
 
 Everything is invented: the company, the people, the vehicles and the trips. Only the software is real.
@@ -34,6 +37,10 @@ LOGINS = {  # who, may they change things
     "driver": ("Driver of Van 1 (made-up)", {"readonly": False, "deviceReadonly": True}),
     "customer": ("Customer who follows Truck 1 (made-up)", {"readonly": True}),
 }
+# For people who want to look around. One login for all of them; Martijn gives it to who asks. What Traccar still lets a
+# look-only login do (change its own password, share a vehicle with the whole internet) is stopped in the Caddyfile.
+VISITOR = {"name": "Visitor, may only look (made-up)", "readonly": True, "deviceReadonly": True, "limitCommands": True,
+           "fixedEmail": True, "disableReports": False, "administrator": False, "disabled": False, "deviceLimit": 0, "userLimit": 0}
 
 
 def call(method, path, body=None, login=None, form=False):
@@ -85,9 +92,7 @@ def setup():
         logins = json.load(open(KEYS))
     else:
         logins = {who: {"email": f"{who}@example.com", "password": secrets.token_urlsafe(15)} for who in LOGINS}
-        os.makedirs(os.path.dirname(KEYS), mode=0o700, exist_ok=True)
-        with os.fdopen(os.open(KEYS, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-            json.dump(logins, f, indent=1)
+        keep(logins)
         call("POST", "/users", {"name": LOGINS["owner"][0], **logins["owner"]})
     owner = logins["owner"]
     me = lambda method, path, body=None: call(method, path, body, owner)
@@ -151,6 +156,80 @@ def setup():
     print(f"Made: {len(users)} logins, {len(devices)} vehicles, 3 drivers, 2 zones, 3 orders and three days of trips.")
 
 
+def keep(logins):
+    os.makedirs(os.path.dirname(KEYS), mode=0o700, exist_ok=True)
+    with os.fdopen(os.open(KEYS + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+        json.dump(logins, f, indent=1)
+    os.replace(KEYS + ".new", KEYS)
+
+
+def visitor():
+    """The login for visitors sees the whole made-up company. Run again, it puts back what is missing and nothing else."""
+    logins = json.load(open(KEYS))
+    me = lambda method, path, body=None: call(method, path, body, logins["owner"])
+    if "visitor" not in logins:
+        logins["visitor"] = {"email": "visitor@example.com", "password": secrets.token_urlsafe(12)}
+        keep(logins)
+    login = logins["visitor"]
+    user = next((u for u in me("GET", "/users") if u["email"] == login["email"]), None)
+    if not user:
+        user = me("POST", "/users", {**VISITOR, **login})
+    elif {k: user.get(k) for k in VISITOR} != VISITOR:
+        user = me("PUT", f"/users/{user['id']}", {**user, **VISITOR})
+    try:
+        call("GET", "/devices", login=login)
+    except urllib.error.HTTPError as e:
+        if e.code != 401:
+            raise
+        me("PUT", f"/users/{user['id']}", {**user, "password": login["password"]})
+    ours = {"groups": ("groupId", lambda x: x["name"] == COMPANY), "drivers": ("driverId", lambda x: x["uniqueId"].startswith("EX-")),
+            "geofences": ("geofenceId", lambda x: x["name"].endswith("(made-up)")), "orders": ("orderId", lambda x: x["uniqueId"].startswith("EX-")),
+            "maintenance": ("maintenanceId", lambda x: x["name"] == "Service every 30,000 km")}
+    for kind, (key, made) in ours.items():
+        has = {x["id"] for x in me("GET", f"/{kind}?userId={user['id']}")}
+        for x in me("GET", f"/{kind}?all=true"):
+            if made(x) and x["id"] not in has:
+                me("POST", "/permissions", {"userId": user["id"], key: x["id"]})
+    print(user["id"])
+
+
+def renew():
+    logins = json.load(open(KEYS))
+    for u in call("GET", "/users", login=logins["owner"]):
+        if u["email"] == "visitor@example.com":
+            call("DELETE", f"/users/{u['id']}", login=logins["owner"])
+    logins.pop("visitor", None)
+    keep(logins)
+
+
+def check(web):
+    """Through the web address, as a visitor comes in. Each try is one that Traccar itself would allow or that would do no harm."""
+    login = json.load(open(KEYS))["visitor"]
+
+    def ask(method, path, body=None):
+        # The password goes in by the back door (stdin), so it never stands in the list of running programs.
+        more = [] if body is None else ["-H", "content-type: " + ("application/json" if isinstance(body, dict) else "application/x-www-form-urlencoded"),
+                                        "--data", json.dumps(body) if isinstance(body, dict) else body]
+        out = subprocess.run(["curl", "-sS", "-m", "20", "--resolve", f"{web}:443:127.0.0.1", *os.environ.get("CURL_MORE", "").split(), "-K", "-", "-w", "\n%{http_code}", "-X", method, *more, f"https://{web}/api{path}"],
+                             input=f'user = "{login["email"]}:{login["password"]}"\n', capture_output=True, text=True).stdout
+        text, code = out.rsplit("\n", 1)
+        return int(code), text
+    code, text = ask("GET", "/devices")
+    if code == 0:
+        sys.exit("The visitors' login could not be tried yet: the web address does not answer.")
+    if code != 200:
+        sys.exit(f"The visitors' login cannot look: {code}.")
+    seen = json.loads(text)
+    number = next(u["id"] for u in call("GET", "/users", login=json.load(open(KEYS))["owner"]) if u["email"] == login["email"])
+    me = json.loads(ask("GET", f"/users/{number}")[1])
+    tries = {"change its own login": ("PUT", f"/users/{number}", me), "share a vehicle": ("POST", "/share/device", f"deviceId={seen[0]['id']}"),
+             "make a group": ("POST", "/groups", {"name": "Made by a visitor"}), "remove a vehicle": ("DELETE", "/devices/0", None)}
+    went = [what for what, t in tries.items() if ask(*t)[0] != 403]
+    if went:
+        sys.exit(f"CAREFUL: the visitors' login was not stopped when it tried to {' and to '.join(went)}.")
+    print(f"The visitors' login sees {len(seen)} vehicles and can change nothing.")
+
+
 def lock(key, who):
     """One line for each of these logins, locked with somebody's public key: only they can open it."""
     logins = json.loads(open(KEYS).read())
@@ -168,7 +247,13 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["drive"]:
         for v in VEHICLES:
             send(v, time.time())
+    elif sys.argv[1:] == ["visitor"]:
+        visitor()
+    elif sys.argv[1:] == ["renew"]:
+        renew()
+    elif sys.argv[1:2] == ["check"] and len(sys.argv) == 3:
+        check(sys.argv[2])
     elif sys.argv[1:2] == ["lock"] and len(sys.argv) == 3:
-        lock(sys.argv[2], ("planner", "driver", "customer"))  # never the owner
+        lock(sys.argv[2], ("planner", "driver", "customer"))  # never the owner, nor the visitors
     else:
         sys.exit(__doc__)
