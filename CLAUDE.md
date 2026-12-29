@@ -3,7 +3,7 @@
 - This repository is public: no password, no key, no person's address.
 - Everything about the company is made up and says so. It is never shown as a client.
 - **A merge to `main` is live within a minute:** the server runs `update.sh` from here as root. Read a change with that in mind.
-- `update.sh` runs every minute, so running it again must change nothing. It is tried on a local copy first, also going from the version that runs now.
+- `update.sh` runs every minute, so running it again must change nothing. It is tried on a local copy first, also going from the version that runs now. Let the copy take the new version by itself (from a local `origin`): the minute that takes it still runs the old `update.sh`, with the new other files (29 December 2026: the visitors' login was skipped that way).
 - After a merge, read https://traccar.transformaitive.com/_status.txt until it says READY with the new version.
 - The status page is for anyone: no login, password or name in it.
 - `/_explorer.txt` holds the planner's, driver's and customer's login for the explorer of Harbour, locked with Harbour's public key. The owner's login never goes in it.
