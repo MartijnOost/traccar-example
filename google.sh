@@ -58,7 +58,7 @@ visitor)
   SSH="gcloud compute ssh $NAME --zone=$ZONE --tunnel-through-iap"; AT=/opt/traccar-example
   if [ "${2:-}" = new ]; then
     echo "Making a new login. This takes about a minute."
-    $SSH --command="sudo python3 -B $AT/repo/fleet.py renew && sudo rm -f $AT/done && sudo systemctl start traccar-update.service; sudo systemctl start traccar-update.service"
+    $SSH --command="sudo rm -f $AT/public/_visitor.txt; sudo python3 -B $AT/repo/fleet.py renew && sudo rm -f $AT/done && sudo systemctl start traccar-update.service; sudo systemctl start traccar-update.service"
   fi
   echo "Send this to who asked for it: https://$WEB"
   $SSH --command="sudo python3 -c 'import json; v = json.load(open(\"/etc/traccar-example/logins.json\"))[\"visitor\"]; print(\"Email:   \", v[\"email\"]); print(\"Password:\", v[\"password\"])'"

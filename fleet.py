@@ -8,6 +8,7 @@
   fleet.py visitor   makes the login for visitors, who may only look, and prints its number. What is right already stays.
   fleet.py renew     takes the visitors' login away, with everybody who is signed in with it. "visitor" then makes a new one.
   fleet.py check WEB  tries on https://WEB that a visitor can look and can change nothing.
+  fleet.py lock-visitor KEY  shows the visitors' login, locked for the mail service with the public key in the file KEY.
   fleet.py lock KEY  shows the logins Harbour's explorer uses, locked with the public key in the file KEY.
 
 Everything is invented: the company, the people, the vehicles and the trips. Only the software is real.
@@ -253,6 +254,9 @@ if __name__ == "__main__":
         renew()
     elif sys.argv[1:2] == ["check"] and len(sys.argv) == 3:
         check(sys.argv[2])
+    elif sys.argv[1:2] == ["lock-visitor"] and len(sys.argv) == 3:
+        call("GET", "/devices", login=json.load(open(KEYS))["visitor"])  # a login that does not work is not handed over
+        lock(sys.argv[2], ("visitor",))
     elif sys.argv[1:2] == ["lock"] and len(sys.argv) == 3:
         lock(sys.argv[2], ("planner", "driver", "customer"))  # never the owner, nor the visitors
     else:

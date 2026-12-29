@@ -8,6 +8,7 @@
 - The status page is for anyone: no login, password or name in it.
 - `/_explorer.txt` holds the planner's, driver's and customer's login for the explorer of Harbour, locked with Harbour's public key. The owner's login never goes in it.
 - `visitor@example.com` is one login for all visitors, given out by Martijn and never put on a page. The Caddyfile stops what it sends that is not reading, because Traccar lets a look-only login change its own password and share a vehicle. It knows the login by its number (`fleet.py visitor` prints it). The status page must say "can change nothing" after a merge.
+- `/_visitor.txt` hands that login to the mail service (Martijn, 29 December 2026: visitors get it by mail at once), locked with the service's public key in `visitor-key.pem`. The private key stays on AWS. The file is there only while the login has been tried and holds. A new key is a change of that file.
 - The Traccar version is fixed in `update.sh`. A new version also needs a new contract file in harbour-pilot (`ati/examples/traccar/contract.json`), made with `ati/system-contract.mjs`.
 - A change to `server.sh` or `google.sh` reaches the server only when Martijn runs `bash google.sh start` in Cloud Shell.
 - Claude merges its own pull requests here, once the change has been tried on a local copy (Martijn, 27 December 2026). Anything that costs money, opens the server further or removes data still waits for his yes.
