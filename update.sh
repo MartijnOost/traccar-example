@@ -35,7 +35,8 @@ main() {
   fi
 
   # The made-up company: once per version of this repository, and it changes nothing when the company is there.
-  if [ "$(cat "$BASE/done" 2>/dev/null || true)" != "$now" ]; then
+  # The minute that takes a new version still runs the old update.sh, so a missing visitors' login is looked at by itself.
+  if [ "$(cat "$BASE/done" 2>/dev/null || true)" != "$now" ] || [ ! -s "$BASE/visitor" ]; then
     for _ in $(seq 120); do curl -fs http://127.0.0.1:8082/api/server >/dev/null && break; sleep 1; done
     say "$(python3 "$REPO/fleet.py" setup 2>&1 | tail -1)"
     python3 "$REPO/fleet.py" ready
