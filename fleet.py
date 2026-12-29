@@ -5,7 +5,8 @@
                    company is there already it changes nothing.
   fleet.py ready   says with its result whether the company is complete.
   fleet.py drive   sends one position per vehicle, for this minute. A timer runs it every minute.
-  fleet.py visitor   makes the login for visitors, who may only look, and prints its number. What is right already stays.
+  fleet.py visitor   makes the login for visitors, who may only look, and prints the number of the visitors' mark: the
+                     calendar only they have, by which the Caddyfile knows them. What is right already stays.
   fleet.py renew     takes the visitors' login away, with everybody who is signed in with it. "visitor" then makes a new one.
   fleet.py check WEB  tries on https://WEB that a visitor can look and can change nothing.
   fleet.py lock-visitor KEY  shows the visitors' login, locked for the mail service with the public key in the file KEY.
@@ -14,7 +15,7 @@
 Everything is invented: the company, the people, the vehicles and the trips. Only the software is real.
 The passwords are made on this machine and written to a file only its owner can read. They are never printed.
 """
-import base64, json, math, os, secrets, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import base64, calendar, json, math, os, secrets, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
 API = os.environ.get("TRACCAR_API", "http://127.0.0.1:8082/api")
 FEED = os.environ.get("TRACCAR_FEED", "http://127.0.0.1:5055/")
@@ -38,10 +39,12 @@ LOGINS = {  # who, may they change things
     "driver": ("Driver of Van 1 (made-up)", {"readonly": False, "deviceReadonly": True}),
     "customer": ("Customer who follows Truck 1 (made-up)", {"readonly": True}),
 }
-# For people who want to look around. One login for all of them; Martijn gives it to who asks. What Traccar still lets a
-# look-only login do (change its own password, share a vehicle with the whole internet) is stopped in the Caddyfile.
+# For people who want to look around: one login that many share, and an account of their own for who asks (door.py). What
+# Traccar still lets a look-only login do (change its own password, share a vehicle with the whole internet) is stopped in
+# the Caddyfile, for every login that has the calendar MARK.
 VISITOR = {"name": "Visitor, may only look (made-up)", "readonly": True, "deviceReadonly": True, "limitCommands": True,
            "fixedEmail": True, "disableReports": False, "administrator": False, "disabled": False, "deviceLimit": 0, "userLimit": 0}
+MARK = "Visitors, who may only look (made-up)"
 
 
 def call(method, path, body=None, login=None, form=False):
@@ -183,15 +186,62 @@ def visitor():
         if e.code != 401:
             raise
         me("PUT", f"/users/{user['id']}", {**user, "password": login["password"]})
-    ours = {"groups": ("groupId", lambda x: x["name"] == COMPANY), "drivers": ("driverId", lambda x: x["uniqueId"].startswith("EX-")),
+    print(give_sight(me, user["id"]))
+
+
+def give_sight(me, number):
+    """This login gets the visitors' mark first, and then sees the whole made-up company. Gives back the number of the mark."""
+    mark = next((c for c in me("GET", "/calendars?all=true") if c["name"] == MARK), None)
+    if not mark:
+        day = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Example//EN\r\nBEGIN:VEVENT\r\nUID:mark@example.com\r\nDTSTAMP:20200101T000000Z\r\nDTSTART:20200101T000000Z\r\nDTEND:20200101T010000Z\r\nSUMMARY:Mark\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        mark = me("POST", "/calendars", {"name": MARK, "data": base64.b64encode(day.encode()).decode()})
+    ours = {"calendars": ("calendarId", lambda x: x["id"] == mark["id"]), "groups": ("groupId", lambda x: x["name"] == COMPANY), "drivers": ("driverId", lambda x: x["uniqueId"].startswith("EX-")),
             "geofences": ("geofenceId", lambda x: x["name"].endswith("(made-up)")), "orders": ("orderId", lambda x: x["uniqueId"].startswith("EX-")),
             "maintenance": ("maintenanceId", lambda x: x["name"] == "Service every 30,000 km")}
     for kind, (key, made) in ours.items():
-        has = {x["id"] for x in me("GET", f"/{kind}?userId={user['id']}")}
+        has = {x["id"] for x in me("GET", f"/{kind}?userId={number}")}
         for x in me("GET", f"/{kind}?all=true"):
             if made(x) and x["id"] not in has:
-                me("POST", "/permissions", {"userId": user["id"], key: x["id"]})
-    print(user["id"])
+                me("POST", "/permissions", {"userId": number, key: x["id"]})
+    return mark["id"]
+
+
+class NotAllowed(Exception):
+    """A refusal that the visitor may read."""
+
+
+def is_visitors(user):
+    return bool(user["attributes"].get("sandboxVisitor")) and user["readonly"] and not user["administrator"]
+
+
+def visitor_account(mail, password, until):
+    """An account of a visitor's own, for door.py. A new password means a new account: the old one and its sign-ins end.
+    Nobody knows the first password, so nobody can use the account before it has the visitors' mark."""
+    owner = json.load(open(KEYS))["owner"]
+    me = lambda method, path, body=None: call(method, path, body, owner)
+    old = next((u for u in me("GET", "/users") if u["email"].lower() == mail.lower()), None)
+    if old and not is_visitors(old) or mail.lower().endswith("@example.com"):
+        raise NotAllowed("This address can't be used here.")
+    if old:
+        me("DELETE", f"/users/{old['id']}")
+    ends = time.strftime("%Y-%m-%dT%H:%M:%S.000+00:00", time.gmtime(until))
+    user = me("POST", "/users", {**VISITOR, "name": "Visitor", "email": mail, "password": secrets.token_urlsafe(24), "expirationTime": ends, "attributes": {"sandboxVisitor": True}})
+    give_sight(me, user["id"])
+    me("PUT", f"/users/{user['id']}", {**user, "password": password})
+    return user["id"]
+
+
+def visitor_tidy(known, now, days):
+    """Removes the visitors' accounts that have ended. Traccar keeps the end itself, and lets nobody in after it."""
+    owner, left = json.load(open(KEYS))["owner"], {}
+    for u in call("GET", "/users", login=owner):
+        if is_visitors(u):
+            end = calendar.timegm(time.strptime(u["expirationTime"][:19], "%Y-%m-%dT%H:%M:%S")) if u.get("expirationTime") else 0
+            if end <= now:
+                call("DELETE", f"/users/{u['id']}", login=owner)
+            else:
+                left[u["id"]] = end
+    return left
 
 
 def renew():

@@ -24,6 +24,12 @@ Then point the web address to the address it prints. `bash google.sh` without a 
 
 A look-only login in Traccar can still change its own password, which would lock out every other visitor, and share a vehicle with anybody who has the link. So the web address (`Caddyfile`) stops everything from this login that is not reading. After every change here the server tries that itself, and the status page says what came out.
 
+### An account of their own
+
+A visitor who asks on the sandbox page gets a mail with a link that works once, for one day. It opens `/welcome` here (`door.py`, `welcome.html`), where they choose a password. The account has their own mail address, can only look, and is removed after 30 days; a new link gives a new password. `door.py` asks the mail service of transformaitive.com whose link it is (`/s/sandbox/whose`) and tells it when it was used. No address or password is in this repository, on the status page or in a log.
+
+The web address knows a visitor by a calendar in Traccar that only visitors have (`MARK` in `fleet.py`). An account gets it before anybody knows its password.
+
 ## The files
 
 | File | What |

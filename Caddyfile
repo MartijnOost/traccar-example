@@ -19,10 +19,19 @@ Disallow: /"
 		header Cache-Control no-store
 		file_server
 	}
+	# Where a visitor chooses a password for an account of their own (door.py).
+	handle /welcome* {
+		request_body {
+			max_size 2KB
+		}
+		reverse_proxy 127.0.0.1:8099 {
+			lb_try_duration 5s
+		}
+	}
 	# A visitor may look and nothing else. Traccar itself still lets a look-only login change its own password (and so lock
 	# out every other visitor) and share a vehicle with the whole internet. So before anything that is not reading, one
-	# question first: is this the visitors' login? Only that login and the owner may read its record; only the owner may
-	# read who may see what. Everybody else goes on as before. Signing in and out stays open.
+	# question first: is this a visitor? Only visitors and the owner may read the visitors' mark, a calendar (fleet.py);
+	# only the owner may read who may see what. Everybody else goes on as before. Signing in and out stays open.
 	@change {
 		not method GET HEAD OPTIONS
 		not expression `{http.request.uri.path} == "/api/session"`
@@ -30,7 +39,7 @@ Disallow: /"
 	handle @change {
 		reverse_proxy 127.0.0.1:8082 {
 			method GET
-			rewrite /api/users/{$VISITOR:0}
+			rewrite /api/calendars/{$VISITOR:0}
 			header_up -Content-Type
 			header_up -Content-Length
 			@somebody_else status 400 401
