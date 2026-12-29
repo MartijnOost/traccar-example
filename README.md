@@ -29,6 +29,8 @@ A look-only login in Traccar can still change its own password, which would lock
 | File | What |
 |---|---|
 | `google.sh` | Makes, opens and removes one small server in Belgium |
+| `.github/workflows/server.yml` | Gives the server a new `server.sh`, restarts it or renews the visitors' login, without a password or key |
+| `after.sh` | Looks whether the server is well after that |
 | `server.sh` | Google runs it at every start of the server. It sets up the minute-by-minute look at this repository |
 | `update.sh` | What the server does every minute: takes what is new here, keeps Traccar and the web address running, drives the vehicles |
 | `fleet.py` | Makes the company once, and drives its vehicles |
